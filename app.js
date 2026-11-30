@@ -86,7 +86,6 @@ function triggerSearch(immediate = false) {
         return;
     }
 
-    // Allow browsing a full year even if the text box is empty
     if (query.length < 2 && !selectedYear) {
         resultsDiv.innerHTML = '';
         counterText.textContent = "Matches: 0";
@@ -112,14 +111,14 @@ function triggerSearch(immediate = false) {
 searchInput.addEventListener('input', () => triggerSearch(false));
 yearSelect.addEventListener('change', () => triggerSearch(true));
 
-// Event delegation for clickable tag pills
+// Handle clicks on both Tag pills and Notable Entity pills
 resultsDiv.addEventListener('click', function(e) {
-    const pill = e.target.closest('.tag-pill');
+    const pill = e.target.closest('.filter-pill');
     if (!pill) return;
 
-    const tagValue = pill.dataset.tag;
-    if (tagValue) {
-        searchInput.value = tagValue;
+    const filterValue = pill.dataset.filter;
+    if (filterValue) {
+        searchInput.value = filterValue;
         triggerSearch(true);
         searchInput.focus();
     }
@@ -183,33 +182,33 @@ function highlightText(text, searchStr) {
     const safeText = escapeHTML(text);
     if (!safeText || !searchStr) return safeText;
 
-    // Match across single or multiple whitespace characters seamlessly
     const pattern = escapeRegExp(searchStr.trim()).replace(/\s+/g, '\\s+');
     const regex = new RegExp(`(${pattern})`, 'gi');
     return safeText.replace(regex, '<mark>$1</mark>');
 }
 
-function renderTagPills(tagsString, currentQuery) {
-    if (!tagsString || !tagsString.trim()) {
-        return '<span class="meta-value">Uncategorized</span>';
+function renderFilterPills(rawString, currentQuery, pillClass, emptyFallback, labelPrefix) {
+    if (!rawString || !rawString.trim() || rawString.trim() === 'NULL') {
+        return `<span class="meta-value">${emptyFallback}</span>`;
     }
 
-    const tags = tagsString
+    const items = rawString
         .split(';')
-        .map(t => t.trim())
+        .map(entry => entry.trim())
         .filter(Boolean);
 
-    if (tags.length === 0) {
-        return '<span class="meta-value">Uncategorized</span>';
+    if (items.length === 0) {
+        return `<span class="meta-value">${emptyFallback}</span>`;
     }
 
-    const pillsHtml = tags.map(tag => {
-        const safeAttr = escapeHTML(tag);
-        const highlightedLabel = highlightText(tag, currentQuery);
-        return `<button type="button" class="tag-pill" data-tag="${safeAttr}" title="Filter by tag: ${safeAttr}">${highlightedLabel}</button>`;
+    const pillsHtml = items.map(entry => {
+        const normalizedFilter = normalizeSpaces(entry);
+        const safeFilterAttr = escapeHTML(normalizedFilter);
+        const highlightedLabel = highlightText(entry, currentQuery);
+        return `<button type="button" class="filter-pill ${pillClass}" data-filter="${safeFilterAttr}" title="Filter by ${labelPrefix}: ${safeFilterAttr}">${highlightedLabel}</button>`;
     }).join('');
 
-    return `<div class="tag-list">${pillsHtml}</div>`;
+    return `<div class="pill-list">${pillsHtml}</div>`;
 }
 
 function createResultCard(item, currentQuery) {
@@ -234,10 +233,10 @@ function createResultCard(item, currentQuery) {
     
     const displayTitle = highlightText(item.title, currentQuery);
     const displayAuthor = highlightText(item.author, currentQuery);
-    const displayNotable = highlightText(item.notable, currentQuery);
     const displayArticleID = highlightText(item.articleID, currentQuery);
     const displayNotes = item.notes && item.notes !== 'NULL' ? highlightText(item.notes, currentQuery) : '';
-    const displayTags = renderTagPills(item.tags, currentQuery);
+    const displayNotable = renderFilterPills(item.notable, currentQuery, 'entity-pill', 'None', 'entity');
+    const displayTags = renderFilterPills(item.tags, currentQuery, 'tag-pill', 'Uncategorized', 'tag');
 
     card.innerHTML = `
         <div class="card-header">
@@ -248,7 +247,7 @@ function createResultCard(item, currentQuery) {
         <div class="meta-line"><strong>Page #:</strong> <span class="meta-value">${pageNumber}</span></div>
         <div class="meta-line"><strong>Article Key:</strong> <span class="meta-value">${displayArticleID}</span></div>
         <div class="meta-line"><strong>Author:</strong> <span class="meta-value">${displayAuthor.trim() ? displayAuthor : 'Anonymous'}</span></div>
-        <div class="meta-line"><strong>Notable Entities:</strong> <span class="meta-value">${displayNotable.trim() ? displayNotable : 'None'}</span></div>
+        <div class="meta-line"><strong>Notable Entities:</strong> ${displayNotable}</div>
         <div class="meta-line"><strong>Tags:</strong> ${displayTags}</div>
         ${displayNotes ? `<div class="meta-line"><strong>Notes:</strong> <span class="meta-value">${displayNotes}</span></div>` : ''}
     `;
