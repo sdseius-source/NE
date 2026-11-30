@@ -5,8 +5,8 @@ const counterText = document.getElementById('counter');
 
 let fullCacheData = null; 
 let typingDebounceTimer;
-let activeSliceTimer;      // Tracks the active background chunk timer
-let currentSearchId = 0;   // Cancels stale searches immediately
+let activeSliceTimer;
+let currentSearchId = 0;
 
 async function initDatabase() {
     statusText.textContent = "Connecting to 'search.json' dataset file...";
@@ -16,7 +16,6 @@ async function initDatabase() {
         
         const rawData = await response.json();
 
-        // Pre-build a lowercase search string once on load for instant searching
         fullCacheData = rawData.map(item => ({
             ...item,
             _searchHaystack: (
@@ -40,8 +39,8 @@ initDatabase();
 
 searchInput.addEventListener('input', function() {
     clearTimeout(typingDebounceTimer);
-    clearTimeout(activeSliceTimer); // Stop any running slice from a previous search
-    currentSearchId++;              // Invalidate any in-flight search loop
+    clearTimeout(activeSliceTimer);
+    currentSearchId++;
 
     const query = searchInput.value.trim();
 
@@ -58,12 +57,15 @@ searchInput.addEventListener('input', function() {
     }
 
     typingDebounceTimer = setTimeout(() => {
-        performFiltering(query, currentSearchId);
-    }, 250);
+        // Always grab the freshest value directly from the input box when the timer fires
+        const latestQuery = searchInput.value.trim();
+        if (latestQuery.length >= 2) {
+            performFiltering(latestQuery, currentSearchId);
+        }
+    }, 350);
 });
 
 function performFiltering(query, searchId) {
-    // Abort if a newer keystroke already occurred
     if (searchId !== currentSearchId) return;
 
     resultsDiv.innerHTML = '';
@@ -72,18 +74,16 @@ function performFiltering(query, searchId) {
     let i = 0;
 
     function processSlice() {
-        // CRITICAL FIX: Stop immediately if the user typed something newer
         if (searchId !== currentSearchId) return;
 
         const sliceLimit = Math.min(i + 250, fullCacheData.length);
-        const fragment = document.createDocumentFragment(); // Batch DOM updates for speed
+        const fragment = document.createDocumentFragment();
         
         for (; i < sliceLimit; i++) {
             const item = fullCacheData[i];
 
             if (item._searchHaystack.includes(lowercaseQuery)) {
                 matchCount++;
-                // Cap rendered DOM cards at 200 so broad searches don't freeze the browser
                 if (matchCount <= 200) {
                     fragment.appendChild(createResultCard(item, query));
                 }
@@ -111,9 +111,9 @@ function escapeRegExp(string) {
 
 function highlightText(text, searchStr) {
     if (!text || !searchStr) return text || '';
-    const escapedSearch = escapeRegExp(searchStr);
+    const escapedSearch = escapeRegExp(searchStr.trim());
     const regex = new RegExp(`(${escapedSearch})`, 'gi');
-    return text.replace(regex, '<mark>$1</mark>');
+    return String(text).replace(regex, '<mark>$1</mark>');
 }
 
 function createResultCard(item, currentQuery) {
