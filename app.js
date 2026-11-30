@@ -5,6 +5,8 @@ const counterText = document.getElementById('counter');
 
 let fullCacheData = null; 
 let typingDebounceTimer;
+let activeSliceTimer;      // Tracks the active background chunk timer
+let currentSearchId = 0;   // Cancels stale searches immediately
 
 async function initDatabase() {
     statusText.textContent = "Connecting to 'search.json' dataset file...";
@@ -12,7 +14,21 @@ async function initDatabase() {
         const response = await fetch('search.json');
         if (!response.ok) throw new Error("File not found or local server missing.");
         
-        fullCacheData = await response.json();
+        const rawData = await response.json();
+
+        // Pre-build a lowercase search string once on load for instant searching
+        fullCacheData = rawData.map(item => ({
+            ...item,
+            _searchHaystack: (
+                (item.title || "") + " " + 
+                (item.tags || "") + " " + 
+                (item.notable || "") + " " +
+                (item.author || "") + " " +
+                (item.articleID || "") + " " +
+                (item.notes && item.notes !== "NULL" ? item.notes : "")
+            ).toLowerCase()
+        }));
+
         statusText.textContent = `Successfully connected to repository database (${fullCacheData.length} records active). Ready to search!`;
     } catch (err) {
         statusText.innerHTML = `<span style="color: #dc2626; font-weight:600;">Security Error: Browser blocked local file reading via file:// protocol. Make sure your Python server is running!</span>`;
@@ -24,6 +40,9 @@ initDatabase();
 
 searchInput.addEventListener('input', function() {
     clearTimeout(typingDebounceTimer);
+    clearTimeout(activeSliceTimer); // Stop any running slice from a previous search
+    currentSearchId++;              // Invalidate any in-flight search loop
+
     const query = searchInput.value.trim();
 
     if (!fullCacheData) {
@@ -39,43 +58,47 @@ searchInput.addEventListener('input', function() {
     }
 
     typingDebounceTimer = setTimeout(() => {
-        performFiltering(query);
-    }, 200);
+        performFiltering(query, currentSearchId);
+    }, 250);
 });
 
-function performFiltering(query) {
+function performFiltering(query, searchId) {
+    // Abort if a newer keystroke already occurred
+    if (searchId !== currentSearchId) return;
+
     resultsDiv.innerHTML = '';
     const lowercaseQuery = query.toLowerCase();
     let matchCount = 0;
-
     let i = 0;
+
     function processSlice() {
-        const sliceLimit = Math.min(i + 150, fullCacheData.length);
+        // CRITICAL FIX: Stop immediately if the user typed something newer
+        if (searchId !== currentSearchId) return;
+
+        const sliceLimit = Math.min(i + 250, fullCacheData.length);
+        const fragment = document.createDocumentFragment(); // Batch DOM updates for speed
         
         for (; i < sliceLimit; i++) {
             const item = fullCacheData[i];
-            
-            const haystack = (
-                (item.title || "") + " " + 
-                (item.tags || "") + " " + 
-                (item.notable || "") + " " +
-                (item.author || "") + " " +
-                (item.articleID || "")
-            ).toLowerCase();
 
-            if (haystack.includes(lowercaseQuery)) {
+            if (item._searchHaystack.includes(lowercaseQuery)) {
                 matchCount++;
-                renderResultCard(item, query);
+                // Cap rendered DOM cards at 200 so broad searches don't freeze the browser
+                if (matchCount <= 200) {
+                    fragment.appendChild(createResultCard(item, query));
+                }
             }
         }
 
+        resultsDiv.appendChild(fragment);
         counterText.textContent = `Matches: ${matchCount}`;
 
         if (i < fullCacheData.length) {
             statusText.textContent = `Filtering database index entries... ${Math.round((i / fullCacheData.length) * 100)}% parsed`;
-            setTimeout(processSlice, 1);
+            activeSliceTimer = setTimeout(processSlice, 1);
         } else {
-            statusText.textContent = `Scan complete! Found ${matchCount} corresponding match profiles out of ${fullCacheData.length} rows.`;
+            const capNote = matchCount > 200 ? ` (showing first 200)` : '';
+            statusText.textContent = `Scan complete! Found ${matchCount} corresponding match profiles${capNote} out of ${fullCacheData.length} rows.`;
         }
     }
 
@@ -93,13 +116,12 @@ function highlightText(text, searchStr) {
     return text.replace(regex, '<mark>$1</mark>');
 }
 
-function renderResultCard(item, currentQuery) {
+function createResultCard(item, currentQuery) {
     let formattedDate = 'Unknown';
     let pageNumber = 'Unknown';
     
     if (item.articleID && item.articleID.length >= 8) {
         const rawId = item.articleID;
-        
         const year = rawId.substring(0, 4);
         const month = rawId.substring(4, 6);
         const day = rawId.substring(6, 8);
@@ -135,5 +157,5 @@ function renderResultCard(item, currentQuery) {
         ${displayNotes ? `<div class="meta-line"><strong>Notes:</strong> ${displayNotes}</div>` : ''}
     `;
     
-    resultsDiv.appendChild(card);
+    return card;
 }
