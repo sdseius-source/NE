@@ -8,44 +8,15 @@ let typingDebounceTimer;
 let activeSliceTimer;
 let currentSearchId = 0;
 
-// Wrap searchInput so we can position a Clear ("×") button inside its right edge
-const inputContainer = document.createElement('div');
-inputContainer.className = 'search-input-container';
-
-const clearBtn = document.createElement('button');
-clearBtn.type = 'button';
-clearBtn.id = 'clearSearchBtn';
-clearBtn.className = 'clear-search-btn';
-clearBtn.setAttribute('aria-label', 'Clear search');
-clearBtn.title = 'Clear search';
-clearBtn.innerHTML = '&times;';
-
-if (searchInput && searchInput.parentNode) {
-    searchInput.parentNode.insertBefore(inputContainer, searchInput);
-    inputContainer.appendChild(searchInput);
-    inputContainer.appendChild(clearBtn);
-}
-
-// Automatically create and insert the Year Filter dropdown next to the input container
+// Automatically create and insert the Year Filter dropdown next to searchInput
 const yearSelect = document.createElement('select');
 yearSelect.id = 'yearFilter';
 yearSelect.className = 'year-select';
 yearSelect.setAttribute('aria-label', 'Filter by year');
 yearSelect.innerHTML = '<option value="">All Years</option>';
-if (inputContainer && inputContainer.parentNode) {
-    inputContainer.parentNode.appendChild(yearSelect);
+if (searchInput && searchInput.parentNode) {
+    searchInput.parentNode.appendChild(yearSelect);
 }
-
-function updateClearButton() {
-    clearBtn.style.display = searchInput.value.length > 0 ? 'flex' : 'none';
-}
-
-clearBtn.addEventListener('click', () => {
-    searchInput.value = '';
-    updateClearButton();
-    triggerSearch(true);
-    searchInput.focus();
-});
 
 // Normalize extra spaces so "Jimmy Carter" matches "Jimmy  Carter"
 function normalizeSpaces(str) {
@@ -137,10 +108,7 @@ function triggerSearch(immediate = false) {
     }
 }
 
-searchInput.addEventListener('input', () => {
-    updateClearButton();
-    triggerSearch(false);
-});
+searchInput.addEventListener('input', () => triggerSearch(false));
 yearSelect.addEventListener('change', () => triggerSearch(true));
 
 // Handle clicks on both Tag pills and Notable Entity pills
@@ -151,7 +119,6 @@ resultsDiv.addEventListener('click', function(e) {
     const filterValue = pill.dataset.filter;
     if (filterValue) {
         searchInput.value = filterValue;
-        updateClearButton();
         triggerSearch(true);
         searchInput.focus();
     }
@@ -277,12 +244,13 @@ function createResultCard(item, currentQuery) {
             <span class="badge">ID: ${escapeHTML(item.sID || 'N/A')}</span>
         </div>
         <div class="meta-line"><strong>Issue Date:</strong> <span class="meta-value">${formattedDate}</span></div>
-Page #: ${pageNumber}
-Article Key: ${displayArticleID}
-Author: ${displayAuthor.trim() ? displayAuthor : 'Anonymous'}
-Notable Entities: ${displayNotable}
-Tags: ${displayTags}
-${displayNotes ? <div class="meta-line"><strong>Notes:</strong> <span class="meta-value">${displayNotes}</span></div> : ''}
-`;
-return card;
+        <div class="meta-line"><strong>Page #:</strong> <span class="meta-value">${pageNumber}</span></div>
+        <div class="meta-line"><strong>Article Key:</strong> <span class="meta-value">${displayArticleID}</span></div>
+        <div class="meta-line"><strong>Author:</strong> <span class="meta-value">${displayAuthor.trim() ? displayAuthor : 'Anonymous'}</span></div>
+        <div class="meta-line"><strong>Notable Entities:</strong> ${displayNotable}</div>
+        <div class="meta-line"><strong>Tags:</strong> ${displayTags}</div>
+        ${displayNotes ? `<div class="meta-line"><strong>Notes:</strong> <span class="meta-value">${displayNotes}</span></div>` : ''}
+    `;
+    
+    return card;
 }
